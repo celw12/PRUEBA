@@ -63,6 +63,11 @@ body.locked main{display:none}
 #gate{display:none}
 body.locked #gate{display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
 .gbox{width:100%;max-width:360px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px}
+body.locked{background:#000}
+#gate{--bg:#000;--card:#0b0b0b;--tx:#eceff2;--mut:#98a2ae;--bd:#2c333a;--ac:#2dd4bf;--acx:#06201d;--neg:#f97066;--pos:#47cd89;background:#000;color:#eceff2}
+#gate input{background:#000;color:#eceff2;border-color:#2c333a}
+#gate button{background:#111;color:#eceff2;border-color:#2c333a}
+#gate button.p{background:var(--ac);color:var(--acx);border-color:var(--ac)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 </head>
@@ -137,7 +142,7 @@ const bankOpts=Object.entries(BANKS).map(([k,b])=>[k,b.n]);
 const logo=a=>{const b=BANKS[a.bank]||{bg:'var(--bd)',fg:'var(--tx)',ab:(a.name[0]||'?').toUpperCase()};return`<span class="logo" style="background:${b.bg};color:${b.fg}">${esc(b.ab)}</span>`};
 function ink(h){const n=parseInt(h.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return(r*299+g*587+b*114)/1000>150?'#111':'#fff'}
 
-let S=load(),bal={},view='main';
+let S={income:0,fixed:[],accounts:[],cards:[],envelopes:[],tx:[],budgets:{},savings:{},debts:[]},bal={},view='main';
 function load(){
  let o=null;
  try{
@@ -152,7 +157,7 @@ function load(){
  o.budgets=o.budgets||{};o.savings=o.savings||{};o.debts=o.debts||[];
  return o;
 }
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}cloudSave()}
+function save(){cloudSave()}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -593,61 +598,65 @@ function splitBox(accId,total,date,label,done){
   },'Repartir');
 }
 // ---- nube (Supabase) + inicio de sesión ----
-const SB_URL='https://vjpurymxtinhbirfwbcs.supabase.co',SB_KEY='sb_publishable_Jsya2Brw2eEWENrkiGcpkQ_UTNVGC';
-let CFG={url:SB_URL,key:SB_KEY};
-try{const l=JSON.parse(localStorage.getItem('md-cfg')||'null')||{};CFG={url:SB_URL||l.url||'',key:SB_KEY||l.key||''}}catch(e){}
+const SB_URL='https://vjpurymxtinhbirfwbcs.supabase.co',SB_KEY='sb_publishable_Jsya2Brw2eEWENrkiGcpkQ_UTNVGC-2';
 let sb=null,cuid=null,ctm=null;
 const EMPTY=()=>({income:0,fixed:[],accounts:[],cards:[],envelopes:[],tx:[],budgets:{},savings:{},debts:[]});
 const stat=t=>{const b=$('#cl');if(b)b.textContent=t};
-const tr=m=>/invalid login/i.test(m)?'Correo o contraseña incorrectos.':/already registered/i.test(m)?'Ese correo ya tiene una cuenta. Toca Entrar.':/not confirmed/i.test(m)?'Confirma primero tu correo (revisa tu bandeja de entrada).':/signups? (not allowed|disabled)|not allowed/i.test(m)?'El registro de cuentas nuevas está cerrado.':m;
-function gateMsg(m){const e=$('#gm');if(e)e.textContent=tr(m||'')}
+const tr=m=>/invalid api key/i.test(m)?'La clave de la base de datos no es válida (puede estar incompleta). Usa «Probar conexión» y avisa para corregirla.':/invalid login/i.test(m)?'Correo o contraseña incorrectos.':/already registered/i.test(m)?'Ese correo ya tiene una cuenta. Toca Entrar.':/not confirmed/i.test(m)?'Confirma primero tu correo (revisa tu bandeja de entrada).':/signups? (not allowed|disabled)|not allowed/i.test(m)?'El registro de cuentas nuevas está cerrado.':m;
+function gateMsg(m,ok){const e=$('#gm');if(e){e.textContent=ok?m:tr(m||'');e.style.color=ok?'var(--pos)':''}}
+const remembered=()=>{try{return localStorage.getItem('md-rem')==='1'}catch(e){return false}};
+function mkClient(rem){sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storage:rem?window.localStorage:window.sessionStorage,persistSession:true,autoRefreshToken:true}})}
 function showGate(msg){
  document.body.classList.add('locked');
  $('#gate').innerHTML='<div class="gbox"><h1>💰 Mi Dinero</h1><div class="mut" style="margin:4px 0 8px">Inicia sesión o crea tu cuenta para continuar.</div>'
   +'<label>Correo<input id="ge" type="email" autocomplete="email"></label>'
   +'<label>Contraseña (mínimo 6 caracteres)<input id="gp" type="password" autocomplete="current-password"></label>'
+  +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gcfg">Configurar conexión</button></div></div>';
- $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gcfg').onclick=cfgBox;
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div></div>';
+ $('#gr').checked=remembered();
+ $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
  if(msg)gateMsg(msg);
 }
 function showApp(){document.body.classList.remove('locked')}
+async function testConn(){
+ gateMsg('Probando conexión…',true);
+ try{const r=await fetch(SB_URL+'/auth/v1/settings',{headers:{apikey:SB_KEY}});
+  if(r.ok){const j=await r.json();gateMsg('Conexión correcta ✓ '+(j.disable_signup?'(registro de cuentas nuevas cerrado)':'(registro de cuentas nuevas abierto)'),true)}
+  else{const t=await r.text();gateMsg('Error '+r.status+': '+t.slice(0,140))}
+ }catch(e){gateMsg('No hay conexión con el servidor.')}
+}
 async function gateAuth(up){
- const em=$('#ge').value.trim(),pw=$('#gp').value;
- if(!sb){gateMsg('Primero configura la conexión con tu base de datos (botón de abajo).');return}
+ const em=$('#ge').value.trim(),pw=$('#gp').value,rem=$('#gr').checked;
+ if(!sb){gateMsg('La conexión con la base de datos no está lista. Recarga la página.');return}
  if(!em||!pw){gateMsg('Escribe tu correo y tu contraseña.');return}
  if(up&&pw.length<6){gateMsg('La contraseña debe tener al menos 6 caracteres.');return}
- gateMsg('Un momento…');
+ if(rem!==remembered()){try{rem?localStorage.setItem('md-rem','1'):localStorage.removeItem('md-rem')}catch(e){}mkClient(rem)}
+ gateMsg('Un momento…',true);
  let r;try{r=up?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw})}catch(e){gateMsg('No hay conexión con el servidor.');return}
  if(r.error){gateMsg(r.error.message);return}
- if(!r.data.session){gateMsg('Cuenta creada. Revisa tu correo para confirmarla y luego toca Entrar.');return}
+ if(!r.data.session){gateMsg('Cuenta creada. Revisa tu correo para confirmarla y luego toca Entrar.',true);return}
  cuid=r.data.user.id;
  await cloudLoad();
 }
 async function cloudInit(){
+ try{localStorage.removeItem(K);localStorage.removeItem('md-cfg')}catch(e){}
  $('#cl').onclick=cloudClick;
- if(!CFG.url||!CFG.key){showGate('Configura primero la conexión con tu base de datos.');return}
+ if(!SB_URL||!SB_KEY){showGate('Falta configurar la conexión con la base de datos en el archivo.');return}
  if(!window.supabase){showGate('No se pudo cargar la librería de Supabase. Revisa tu internet y recarga la página.');return}
- sb=window.supabase.createClient(CFG.url,CFG.key);
+ mkClient(remembered());
  const {data}=await sb.auth.getSession();
  if(data.session){cuid=data.session.user.id;await cloudLoad()}else showGate();
 }
 function cloudClick(){
  if(!cuid)return showGate();
- ask('¿Cerrar sesión? Tus datos siguen guardados en la nube y este dispositivo queda sin datos.',[],async()=>{
+ ask('¿Cerrar sesión? Tus datos siguen guardados en la nube y este dispositivo no conserva nada.',[],async()=>{
   await sb.auth.signOut();cuid=null;
-  try{localStorage.removeItem(K)}catch(e){}
+  try{localStorage.removeItem('md-rem')}catch(e){}
   S=EMPTY();showGate();
  },'Cerrar sesión');
-}
-function cfgBox(){
- ask('Conectar a Supabase (pega la Project URL y la clave pública)',[{k:'url',l:'Project URL',t:'text',v:CFG.url},{k:'key',l:'Clave pública (publishable / anon)',t:'text',v:CFG.key}],v=>{
-  if(!/^https:\/\//.test(v.url)||!v.key)return'Escribe la URL (https://...) y la clave pública.';
-  localStorage.setItem('md-cfg',JSON.stringify({url:v.url,key:v.key}));
-  location.reload();
- },'Guardar');
 }
 async function cloudLoad(){
  stat('☁ cargando…');
@@ -657,7 +666,6 @@ async function cloudLoad(){
  if(d&&Array.isArray(d.accounts)){
   S=d;S.budgets=S.budgets||{};S.savings=S.savings||{};S.debts=S.debts||[];S.envelopes=S.envelopes||[];S.fixed=S.fixed||[];S.cards=S.cards||[];S.tx=S.tx||[];
  }else{S=EMPTY();await cloudPush()}
- try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
  stat('☁ sincronizado');showApp();view='main';render();
 }
 async function cloudPush(){
