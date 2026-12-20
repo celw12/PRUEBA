@@ -614,7 +614,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.19-b</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
