@@ -58,7 +58,6 @@ nav button{padding:5px 10px}
 .chart>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .chart .bs{display:flex;gap:3px;align-items:flex-end;height:104px;width:100%;justify-content:center}
 .chart i{width:35%;display:block;border-radius:3px 3px 0 0;min-height:1px}
-
 body.locked main{display:none}
 #gate{display:none}
 body.locked #gate{display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
@@ -224,9 +223,10 @@ function sums(m){
 // ---- vistas ----
 function render(){
  recompute();
- $('#nav').innerHTML=[['main','Principal'],['mov','Movimientos'],['fixed','Gastos fijos'],['debt','Deudas'],['stats','Estadísticas'],['admin','🔒 Borrar']]
+ S.pend=(S.pend||[]).filter(p=>!S.tx.some(t=>t.pend===p.id));
+ $('#nav').innerHTML=[['main','Principal'],['mov','Movimientos'],['fixed','Gastos fijos'],['debt','Deudas'],['pend',pendLabel()],['stats','Estadísticas'],['admin','🔒 Borrar']]
   .map(([k,l])=>`<button class="${view===k?'p':''}" data-a="tab" data-id="${k}">${l}</button>`).join('');
- $('#app').innerHTML=({main:vMain,mov:vMov,fixed:vFixed,debt:vDebt,stats:()=>vStats()+avgTable()+othersDetail(),admin:vAdmin})[view]();
+ $('#app').innerHTML=({main:vMain,mov:vMov,fixed:vFixed,debt:vDebt,stats:()=>vStats()+avgTable()+othersDetail(),admin:vAdmin,pend:vPend})[view]();
 }
 function vMain(){
  const m=monthStats();
@@ -253,7 +253,7 @@ function vMain(){
  S.cards.forEach(c=>{
   const d=cardDebt(c),pct=c.limit>0?Math.min(100,Math.max(0,d/c.limit*100)):0,c0=c.color||'#0f766e',fg=ink(c0);
   h+=`<div class="card c" style="background:${c0};color:${fg};border-color:${c0}"><div class="hd"><span class="nm">💳 ${esc(c.name)}</span><span><button class="s cb" data-a="editcard" data-id="${c.id}">✎</button></span></div>
-  <div class="big">${fmt(d)}</div><div class="m2">Límite ${fmt(c.limit)} · disp. ${fmt(c.limit-d)}</div>
+  <div class="big">${fmt(d)}</div><div class="m2">${cmpHtml('c'+c.id,d,true)}</div><div class="m2">Límite ${fmt(c.limit)} · disp. ${fmt(c.limit-d)}</div>
   <div class="bar" style="background:rgba(128,128,128,.35)"><i style="width:${pct}%;background:${fg}"></i></div>
   <div style="margin-top:6px"><button class="s cb" data-a="pay" data-id="${c.id}">Pagar tarjeta</button></div></div>`;
  });
@@ -264,7 +264,7 @@ function vMain(){
  S.accounts.forEach(a=>{
   const tot=accBal(a),ps=pkSum(a);
   h+=`<div class="card c"><div class="hd"><span class="nm">${logo(a)}<span style="overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</span></span><span><button class="s" data-a="editacc" data-id="${a.id}">✎</button></span></div>
-  <div class="big ${cls(tot)}">${fmt(tot)}</div>
+  <div class="big ${cls(tot)}">${fmt(tot)}</div><div class="mut">${cmpHtml('a'+a.id,tot)}</div>
   <div class="row free"><span>Sin asignar</span><span class="${cls(tot-ps)}">${fmt(tot-ps)} <button class="s" data-a="tr" data-k="a" data-id="${a.id}" title="Transferir">⇄</button></span></div>`;
   if(a.pockets.length)h+=`<div class="mut" style="margin-top:4px">En bolsillos · ${fmt(ps)}</div>`;
   a.pockets.forEach(p=>{const b=pkBal(p);h+=`<div class="row pk"><span>🪙 ${esc(p.name)}</span><span class="${cls(b)}">${fmt(b)} <button class="s" data-a="tr" data-k="a" data-id="${a.id}" data-p="${p.id}" title="Transferir">⇄</button></span></div>`});
@@ -384,7 +384,7 @@ const acts={
  adj2(){const m=monthStats();ask('Ajustar el mes '+month,[{k:'amt',l:'Cupo del mes',t:'number',v:m.base||''},{k:'sav',l:'Ahorro estimado',t:'number',v:m.savEst||''}],v=>{if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';if(isNaN(v.sav)||v.sav<0)return'Cantidad inválida.';const amt=v.amt,sav=v.sav;ask('¿Confirmas cambiar el cupo de '+month+' a '+fmt(amt)+' y el ahorro estimado a '+fmt(sav)+'?',[],()=>{S.budgets[month]=amt;S.savings[month]=sav},'Confirmar');return'keep'})},
  resetbudget(){delete S.budgets[month]},
  fixed(){ask('Nuevo gasto fijo',[{k:'name',l:'Descripción (ej. Renta)',t:'text'},{k:'amt',l:'Cantidad mensual',t:'number'}],v=>{if(!v.name)return'Falta la descripción.';const e=bad(v,'amt');if(e)return e;S.fixed.push({id:uid(),name:v.name,amt:v.amt})})},
- acc(){ask('Nueva cuenta de banco',[{k:'bank',l:'Banco',t:'select',o:bankOpts,v:'otro'},{k:'name',l:'Nombre (opcional)',t:'text'},{k:'l4',l:'Últimos 4 dígitos (para asociar los correos del banco)',t:'text'},{k:'amt',l:'Saldo actual',t:'number'}],v=>{if(!/^\d{4}$/.test(v.l4))return'Escribe los 4 últimos dígitos (solo números).';if(isNaN(v.amt))return'Saldo inválido.';{const al=v.name||BANKS[v.bank].n;S.accounts.push({id:uid(),alias:al,last4:v.l4,name:mkName(al,v.l4),bank:v.bank,open:v.amt,pockets:[]})}})},
+ acc(){ask('Nueva cuenta de banco',[{k:'bank',l:'Banco',t:'select',o:bankOpts,v:'otro'},{k:'name',l:'Nombre (opcional)',t:'text'},{k:'l4',l:'Últimos 4 dígitos (para asociar los correos; vacío si el banco no los muestra)',t:'text'},{k:'amt',l:'Saldo actual',t:'number'}],v=>{if(v.l4&&!/^\d{4}$/.test(v.l4))return'Los 4 dígitos deben ser solo números (o déjalo vacío si el banco no los muestra).';if(isNaN(v.amt))return'Saldo inválido.';{const al=v.name||BANKS[v.bank].n;S.accounts.push({id:uid(),alias:al,last4:v.l4,name:mkName(al,v.l4),bank:v.bank,open:v.amt,pockets:[]})}})},
  editacc(id){const a=A(id);ask('Editar cuenta',[{k:'bank',l:'Banco',t:'select',o:bankOpts,v:a.bank||'otro'},{k:'name',l:'Nombre',t:'text',v:a.alias||a.name},{k:'l4',l:'Últimos 4 dígitos (para asociar los correos del banco)',t:'text',v:a.last4||''}],v=>{if(v.l4&&!/^\d{4}$/.test(v.l4))return'Los 4 dígitos deben ser solo números.';a.bank=v.bank;a.alias=v.name||BANKS[v.bank].n;a.last4=v.l4;a.name=mkName(a.alias,a.last4)})},
  pk(id){ask('Nuevo bolsillo',[{k:'name',l:'Nombre (ej. Ahorro, Viaje)',t:'text'},{k:'amt',l:'Dinero del bolsillo (se suma al total de la cuenta)',t:'number',v:'0'}],v=>{if(!v.name)return'Falta el nombre.';if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';A(id).pockets.push({id:uid(),name:v.name,open:v.amt})})},
  env(){ask('Nuevo sobre (efectivo)',[{k:'name',l:'Nombre',t:'text'},{k:'amt',l:'Efectivo actual',t:'number',v:'0'}],v=>{if(!v.name)return'Falta el nombre.';if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';S.envelopes.push({id:uid(),name:v.name,open:v.amt})})},
@@ -398,6 +398,7 @@ const acts={
    S.tx.push({id:uid(),kind:'mov',date:v.date||today(),cat:'PAGO',desc:'Pago de tarjeta',amt:v.amt,loc:mkLoc(v),card:id})});
  },
  tx(){
+  const PRE=PENDX;PENDX=null;
   if(!srcOpts(true).length)return note('Primero crea una cuenta, un sobre o una tarjeta.');
   ask('Nueva transacción',[
    {k:'mode',l:'Acción',t:'select',o:[['tx','Nueva transacción'],['trf','Transferir gastos fijos a bolsillos']]},
@@ -418,23 +419,25 @@ const acts={
     else if(v.fx)fx=v.fx;
     else return'Elige un gasto fijo o crea uno nuevo.';
    }
-   const t={id:uid(),kind:'mov',date:v.date||today(),cat:v.cat,desc:v.desc,amt:v.amt,loc,card:'',fx};
+   const t={id:uid(),kind:'mov',date:v.date||today(),cat:v.cat,desc:v.desc,amt:v.amt,loc,card:'',fx,pend:PRE?PRE.id:''};
    if(v.split==='si'&&!isExp(v.cat)&&loc.k==='a'&&!loc.p&&hasPk(loc.id)){splitBox(loc.id,v.amt,t.date,v.desc||v.cat,()=>S.tx.push(t));return'keep'}
    S.tx.push(t)});
   $('#mbox [data-k="mode"]').addEventListener('change',e=>{if(e.target.value==='trf')acts.trf()});
+  if(PRE){const set=(k,x)=>{const e=$('#mbox [data-k="'+k+'"]');if(e&&x!=null){e.value=x;e.dispatchEvent(new Event('change'))}};set('cat',PRE.cat);set('desc',PRE.desc);set('amt',String(PRE.amt));set('src',PRE.src);set('date',PRE.fecha)}
   $('#mbox [data-k="fx"]').addEventListener('change',e=>{
    const f=S.fixed.find(x=>x.id===e.target.value);
    if(f){$('#mbox [data-k="desc"]').value=f.name;$('#mbox [data-k="amt"]').value=String(f.amt)}});
  },
  tr(id,p,k){
+  const PRE=PENDT;PENDT=null;
   const from={k,id,p:p||''},opts=allDest().filter(o=>o[0]!==`${k}|${id}|${p||''}`);
   if(!opts.length)return note('Necesitas otra cuenta, bolsillo o sobre como destino.');
   ask('Transferir desde '+esc(locName(from))+' · disponible '+fmt(locBal(from)),[
-   {k:'to',l:'Destino',t:'select',o:opts},{k:'split',l:'Repartir el monto entre los bolsillos de la cuenta destino',t:'select',o:[['no','No'],['si','Sí, repartir']],show:v=>/^a\|[^|]+\|$/.test(v.to||'')&&hasPk((v.to||'').split('|')[1])},{k:'amt',l:'Cantidad',t:'number'},{k:'desc',l:'Nota (opcional)',t:'text'},{k:'date',l:'Fecha',t:'date',v:today()}],v=>{
+   {k:'to',l:'Destino',t:'select',o:opts,v:PRE?PRE.to:undefined},{k:'split',l:'Repartir el monto entre los bolsillos de la cuenta destino',t:'select',o:[['no','No'],['si','Sí, repartir']],show:v=>/^a\|[^|]+\|$/.test(v.to||'')&&hasPk((v.to||'').split('|')[1])},{k:'amt',l:'Cantidad',t:'number',v:PRE?PRE.amt:''},{k:'desc',l:'Nota (opcional)',t:'text',v:PRE?PRE.desc:''},{k:'date',l:'Fecha',t:'date',v:PRE?PRE.fecha:today()}],v=>{
    const e=bad(v,'amt');if(e)return e;
    if(v.amt>locBal(from)+0.005)return'Saldo insuficiente en el origen.';
    const d=v.to.split('|');
-   const t={id:uid(),kind:'transfer',date:v.date||today(),cat:'TRANSFERENCIA',desc:v.desc,amt:v.amt,loc:from,to:{k:d[0],id:d[1],p:d[2]||''},card:''};
+   const t={id:uid(),kind:'transfer',date:v.date||today(),cat:'TRANSFERENCIA',desc:v.desc,amt:v.amt,loc:from,to:{k:d[0],id:d[1],p:d[2]||''},card:'',pend:PRE?PRE.id:''};
    if(v.split==='si'&&d[0]==='a'&&!d[2]&&hasPk(d[1])){splitBox(d[1],v.amt,t.date,v.desc||'transferencia',()=>S.tx.push(t));return'keep'}
    S.tx.push(t)});
  },
@@ -466,6 +469,15 @@ const acts={
  txdel(id){gate(()=>{S.tx=S.tx.filter(t=>t.id!==id)})},
  fxedit(id){const f=S.fixed.find(x=>x.id===id);ask('Editar gasto fijo',[{k:'name',l:'Descripción',t:'text',v:f.name},{k:'amt',l:'Cantidad mensual',t:'number',v:f.amt}],v=>{if(!v.name)return'Falta la descripción.';const e=bad(v,'amt');if(e)return e;f.name=v.name;f.amt=v.amt})},
  fxdel(id){gate(()=>{S.fixed=S.fixed.filter(f=>f.id!==id)})},
+ psim(){ask('Simular aviso del correo',[{k:'tipo',l:'Tipo',t:'select',o:[['cargo','Cargo con tarjeta o cuenta'],['deposito','Depósito'],['saldo','Saldo informado por el banco'],['transferencia','Transferencia entre cuentas (los 4 dígitos son los de la cuenta de origen)']]},{k:'l4',l:'Últimos 4 dígitos',t:'text'},{k:'bank',l:'Banco que recibe (solo transferencias)',t:'select',o:bankOpts,v:'nu',show:v=>v.tipo==='transferencia'},{k:'amt',l:'Monto (o saldo)',t:'number'},{k:'desc',l:'Descripción / comercio',t:'text'},{k:'date',l:'Fecha',t:'date',v:today()}],v=>{
+  if(!/^\d{4}$/.test(v.l4))return'Escribe los 4 últimos dígitos (solo números).';
+  const e=bad(v,'amt',v.tipo==='saldo');if(e)return e;
+  if(v.tipo==='saldo'){const t=matchLast4(v.l4);if(!t)return'Ninguna cuenta o tarjeta tiene esos dígitos. Agrégalos con ✎.';S.saldos=S.saldos||{};S.saldos[t.k+t.id]={monto:v.amt,fecha:v.date||today()};return}
+  S.pend=S.pend||[];S.pend.push({id:uid(),tipo:v.tipo,last4:v.l4,origenL4:v.l4,destBanco:v.tipo==='transferencia'?v.bank:'',monto:v.amt,desc:v.desc,fecha:v.date||today()})})},
+ papp(id){const p=(S.pend||[]).find(x=>x.id===id);if(!p)return;
+  if(p.tipo==='transferencia'){const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);if(!o||o.k!=='a')return note('Pon los últimos 4 dígitos de la cuenta de origen (····'+(p.origenL4||'?')+') con el botón ✎.');if(!d)return note('Primero crea la cuenta de destino con el banco correcto.');PENDT={id:p.id,to:'a|'+d.id+'|',amt:p.monto,fecha:p.fecha,desc:p.desc||'Transferencia'};return acts.tr(o.id,'','a')}
+  const t=matchDest(p);PENDX={id:p.id,cat:p.tipo==='cargo'?suggestCat(p.desc):'INGRESO',desc:p.desc||'',amt:p.monto,src:t?t.k+'|'+t.id:null,fecha:p.fecha};acts.tx()},
+ prej(id){S.pend=(S.pend||[]).filter(x=>x.id!==id)},
  exp(){const m=$('#modal');$('#mbox').innerHTML='<h3>Exportar datos</h3><div class="mut">Toca el cuadro, selecciona todo y copia el texto. Pégalo en «Importar datos» de la otra app.</div><textarea id="xt" readonly style="width:100%;height:180px;margin-top:8px"></textarea><div class="acts"><button class="p" id="mc">Cerrar</button></div>';$('#xt').value=JSON.stringify(S);m.style.display='flex';$('#mc').onclick=()=>m.style.display='none';$('#xt').onfocus=e=>e.target.select()},
  imp(){ask('Importar datos',[{k:'txt',l:'Pega aquí los datos exportados (reemplazan los actuales)',t:'text'}],v=>{let o;try{o=JSON.parse(v.txt)}catch(e){return'El texto no es válido. Cópialo completo desde Exportar.'}if(!o||!Array.isArray(o.accounts)||!Array.isArray(o.tx))return'Esto no parece una copia de la app.';o.budgets=o.budgets||{};o.savings=o.savings||{};o.debts=o.debts||[];o.envelopes=o.envelopes||[];o.fixed=o.fixed||[];o.cards=o.cards||[];S=o},'Importar')},
  trf(){
@@ -597,6 +609,37 @@ function splitBox(accId,total,date,label,done){
    parts.forEach(([p,amt])=>S.tx.push({id:uid(),kind:'transfer',date,cat:'TRANSFERENCIA',desc:'Reparto · '+label,amt,loc:{k:'a',id:accId,p:''},to:{k:'a',id:accId,p:p.id},card:''}));
   },'Repartir');
 }
+let PENDX=null,PENDT=null;
+function matchDest(p){const t=matchLast4(p.last4);if(t)return t;if(!p.destBanco)return null;const a=S.accounts.find(x=>x.bank===p.destBanco);return a?{k:'a',id:a.id,name:a.name}:null}
+function pendTransRow(p){
+ const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);
+ return'<div class="row"><span><b>'+esc(p.desc||'Transferencia')+'</b><br><span class="mut">'+p.fecha+' · Transferencia · '+(o&&o.k==='a'?esc(o.name):'⚠ ····'+esc(p.origenL4||'?')+' sin asociar')+' → '+(d?esc(d.name):'⚠ '+esc((BANKS[p.destBanco]||{n:p.destBanco||'?'}).n)+' sin cuenta')+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>';
+}
+function pendLabel(){const n=(S.pend||[]).length;return'Pendientes'+(n?' ('+n+')':'')}
+function matchLast4(l4){if(!l4)return null;const a=S.accounts.find(x=>x.last4===l4);if(a)return{k:'a',id:a.id,name:a.name};const c=S.cards.find(x=>x.last4===l4);return c?{k:'c',id:c.id,name:c.name}:null}
+function suggestCat(d){
+ const k=(d||'').trim().toUpperCase();if(!k)return'OTROS';
+ const c={};S.tx.forEach(t=>{if(t.kind==='mov'&&(t.desc||'').trim().toUpperCase()===k&&isExp(t.cat)&&t.cat!=='FIJOS')c[t.cat]=(c[t.cat]||0)+1});
+ const best=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];if(best)return best[0];
+ if(/WALMART|COSTCO|ALDI|PUBLIX|TARGET|KROGER|WINN|SAFEWAY/.test(k))return'MERCADO';
+ if(/EXXON|EXON|SHELL|CHEVRON|MOBIL|SUNOCO|TEXACO|GAS/.test(k))return'GASOLINA';
+ return'OTROS';
+}
+function cmpHtml(key,val,plain){
+ const s=(S.saldos||{})[key];if(!s)return'';
+ const d=val-s.monto,ok=Math.abs(d)<0.005;
+ return'<span'+(plain?'':' class="'+(ok?'pos':'neg')+'"')+'>'+(ok?'✓':'⚠')+' Banco '+fmt(s.monto)+' ('+s.fecha+')'+(ok?'':' · dif. '+fmt(d))+'</span>';
+}
+function vPend(){
+ const P=S.pend||[];
+ let h='<h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
+ h+=P.length?P.map(p=>{if(p.tipo==='transferencia')return pendTransRow(p);const t=matchDest(p),dep=p.tipo==='deposito';
+  return'<div class="row"><span><b>'+esc(p.desc||(dep?'Depósito':'(sin descripción)'))+'</b><br><span class="mut">'+p.fecha+' · '+(dep?'Depósito':'Cargo')+' · '+(t?esc(t.name):'⚠ ····'+esc(p.last4)+' sin asociar')+(dep?'':' · '+suggestCat(p.desc))+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>'}).join(''):'<span class="mut">No hay avisos pendientes.</span>';
+ h+='</div><div class="mut">Nada entra a la app hasta que lo apruebes. Los avisos del correo llegarán aquí; por ahora puedes simular uno para probar. Los dígitos de cada tarjeta o cuenta se ponen con ✎.</div>';
+ const rows=[...S.accounts.map(a=>['a'+a.id,a.name,accBal(a)]),...S.cards.map(c=>['c'+c.id,c.name,cardDebt(c)])];
+ h+='<h2>Saldos: banco contra app</h2><div class="card">'+(rows.map(([k,n,v])=>'<div class="row"><span>'+esc(n)+'</span><span>'+((S.saldos||{})[k]?cmpHtml(k,v):'<span class="mut">sin saldo del banco</span>')+' · App '+fmt(v)+'</span></div>').join('')||'<span class="mut">Agrega cuentas y tarjetas.</span>')+'</div>';
+ return h;
+}
 // ---- nube (Supabase) + inicio de sesión ----
 const SB_URL='https://vjpurymxtinhbirfwbcs.supabase.co',SB_KEY='sb_publishable_Jsya2Brw2eEWENrkiGcpkQ_UTNVGC-2';
 let sb=null,cuid=null,ctm=null;
@@ -614,7 +657,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.19-b</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.20-c</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
@@ -643,7 +686,7 @@ async function gateAuth(up){
 }
 async function cloudInit(){
  try{localStorage.removeItem(K);localStorage.removeItem('md-cfg')}catch(e){}
- $('#cl').onclick=cloudClick;
+ $('#cl').onclick=cloudClick;setInterval(()=>{if(cuid)pullPend()},60000);document.addEventListener('visibilitychange',()=>{if(cuid&&!document.hidden)pullPend()});
  if(!SB_URL||!SB_KEY){showGate('Falta configurar la conexión con la base de datos en el archivo.');return}
  if(!window.supabase){showGate('No se pudo cargar la librería de Supabase. Revisa tu internet y recarga la página.');return}
  mkClient(remembered());
@@ -655,7 +698,7 @@ function cloudClick(){
  ask('¿Cerrar sesión? Tus datos siguen guardados en la nube y este dispositivo no conserva nada.',[],async()=>{
   await sb.auth.signOut();cuid=null;
   try{localStorage.removeItem('md-rem')}catch(e){}
-  S=EMPTY();showGate();
+  S=EMPTY();remoteIds=new Set();showGate();
  },'Cerrar sesión');
 }
 async function cloudLoad(){
@@ -666,15 +709,37 @@ async function cloudLoad(){
  if(d&&Array.isArray(d.accounts)){
   S=d;S.budgets=S.budgets||{};S.savings=S.savings||{};S.debts=S.debts||[];S.envelopes=S.envelopes||[];S.fixed=S.fixed||[];S.cards=S.cards||[];S.tx=S.tx||[];
  }else{S=EMPTY();await cloudPush()}
- stat('☁ sincronizado');showApp();view='main';render();
+ stat('☁ sincronizado');showApp();view='main';render();await pullPend();
+}
+let remoteIds=new Set();
+async function pullPend(){
+ if(!sb||!cuid)return;
+ let r;try{r=await sb.from('pendientes').select('*').order('fecha',{ascending:true})}catch(e){return}
+ if(!r||r.error||!r.data)return;
+ const gone=[];let cambios=false;
+ r.data.filter(x=>x.tipo==='saldo').forEach(x=>{
+  const t=matchDest({last4:x.last4,destBanco:x.dest_banco});
+  if(t){S.saldos=S.saldos||{};S.saldos[t.k+t.id]={monto:Number(x.monto),fecha:x.fecha};gone.push(x.id);cambios=true}
+ });
+ const pend=r.data.filter(x=>x.tipo!=='saldo'&&!gone.includes(x.id)&&!S.tx.some(t=>t.pend===x.id));
+ S.pend=pend.map(x=>({id:x.id,tipo:x.tipo,last4:x.last4,origenL4:x.origen_l4,destBanco:x.dest_banco,monto:Number(x.monto),desc:x.descripcion||'',fecha:x.fecha}));
+ remoteIds=new Set(r.data.filter(x=>x.tipo!=='saldo').map(x=>x.id));
+ if(gone.length){try{await sb.from('pendientes').delete().in('id',gone)}catch(e){}}
+ if(cambios)cloudSave();
+ render();
+}
+function limpiarPend(){
+ S.pend=(S.pend||[]).filter(p=>!S.tx.some(t=>t.pend===p.id));
+ const vivos=new Set(S.pend.map(p=>p.id)),muertos=[...remoteIds].filter(id=>!vivos.has(id));
+ if(muertos.length){muertos.forEach(id=>remoteIds.delete(id));sb.from('pendientes').delete().in('id',muertos).then(()=>{},()=>{})}
 }
 async function cloudPush(){
- const {error}=await sb.from('finanzas').upsert({user_id:cuid,data:S,updated_at:new Date().toISOString()});
+ const {error}=await sb.from('finanzas').upsert({user_id:cuid,data:Object.assign({},S,{pend:[]}),updated_at:new Date().toISOString()});
  stat(error?'⚠ sin sincronizar':'☁ sincronizado');
 }
 function cloudSave(){
  if(!sb||!cuid)return;
- stat('☁ guardando…');clearTimeout(ctm);ctm=setTimeout(cloudPush,700);
+ limpiarPend();stat('☁ guardando…');clearTimeout(ctm);ctm=setTimeout(cloudPush,700);
 }
 let armed=null;
 document.addEventListener('click',e=>{
