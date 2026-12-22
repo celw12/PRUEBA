@@ -5,6 +5,7 @@
 <title>Mi Dinero</title>
 <meta name="claude:search" content="Aplicación para controlar el dinero personal: cuentas bancarias con logo y bolsillos, sobres de efectivo, tarjetas de crédito de colores, transferencias, deudas con personas o bolsillos, gastos fijos, resumen mensual y estadísticas. Similar a una app de presupuesto o finanzas personales.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>(function(){var v=document.querySelector('meta[name=viewport]');function aj(){v.setAttribute('content','width=device-width, initial-scale=1, viewport-fit=cover');setTimeout(function(){if(window.innerWidth<=500)v.setAttribute('content','width=460, viewport-fit=cover')},50)}aj();addEventListener('orientationchange',function(){setTimeout(aj,300)})})();</script>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#6b7380;--bd:#e3e6ea;--ac:#0f766e;--acx:#fff;--neg:#b42318;--pos:#067647;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--card:#1d2226;--tx:#eceff2;--mut:#98a2ae;--bd:#2c333a;--ac:#2dd4bf;--acx:#06201d;--neg:#f97066;--pos:#47cd89}}
@@ -43,6 +44,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
 .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 nav button{padding:5px 10px}
+.bdg{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#e11d48;color:#fff;font-size:11px;font-weight:700;text-align:center;margin-left:6px;padding:0 5px;vertical-align:middle}
 /* compacto */
 .c{padding:8px 10px;font-size:13px}
 .c .big{font-size:19px;line-height:1.2}
@@ -610,12 +612,13 @@ function splitBox(accId,total,date,label,done){
   },'Repartir');
 }
 let PENDX=null,PENDT=null;
+let estadoPend='Esperando la primera revisión de avisos…';
 function matchDest(p){const t=matchLast4(p.last4);if(t)return t;if(!p.destBanco)return null;const a=S.accounts.find(x=>x.bank===p.destBanco);return a?{k:'a',id:a.id,name:a.name}:null}
 function pendTransRow(p){
  const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);
  return'<div class="row"><span><b>'+esc(p.desc||'Transferencia')+'</b><br><span class="mut">'+p.fecha+' · Transferencia · '+(o&&o.k==='a'?esc(o.name):'⚠ ····'+esc(p.origenL4||'?')+' sin asociar')+' → '+(d?esc(d.name):'⚠ '+esc((BANKS[p.destBanco]||{n:p.destBanco||'?'}).n)+' sin cuenta')+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>';
 }
-function pendLabel(){const n=(S.pend||[]).length;return'Pendientes'+(n?' ('+n+')':'')}
+function pendLabel(){const n=(S.pend||[]).length;try{document.title=(n?'('+n+') ':'')+'Mi Dinero'}catch(e){}return'Pendientes'+(n?'<span class="bdg">'+n+'</span>':'')}
 function matchLast4(l4){if(!l4)return null;const a=S.accounts.find(x=>x.last4===l4);if(a)return{k:'a',id:a.id,name:a.name};const c=S.cards.find(x=>x.last4===l4);return c?{k:'c',id:c.id,name:c.name}:null}
 function suggestCat(d){
  const k=(d||'').trim().toUpperCase();if(!k)return'OTROS';
@@ -632,7 +635,7 @@ function cmpHtml(key,val,plain){
 }
 function vPend(){
  const P=S.pend||[];
- let h='<h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
+ let h='<div class="mut" style="margin-top:8px">'+esc(estadoPend)+'</div><h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
  h+=P.length?P.map(p=>{if(p.tipo==='transferencia')return pendTransRow(p);const t=matchDest(p),dep=p.tipo==='deposito';
   return'<div class="row"><span><b>'+esc(p.desc||(dep?'Depósito':'(sin descripción)'))+'</b><br><span class="mut">'+p.fecha+' · '+(dep?'Depósito':'Cargo')+' · '+(t?esc(t.name):'⚠ ····'+esc(p.last4)+' sin asociar')+(dep?'':' · '+suggestCat(p.desc))+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>'}).join(''):'<span class="mut">No hay avisos pendientes.</span>';
  h+='</div><div class="mut">Nada entra a la app hasta que lo apruebes. Los avisos del correo llegarán aquí; por ahora puedes simular uno para probar. Los dígitos de cada tarjeta o cuenta se ponen con ✎.</div>';
@@ -657,7 +660,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.20-c</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.21-d</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
@@ -714,8 +717,8 @@ async function cloudLoad(){
 let remoteIds=new Set();
 async function pullPend(){
  if(!sb||!cuid)return;
- let r;try{r=await sb.from('pendientes').select('*').order('fecha',{ascending:true})}catch(e){return}
- if(!r||r.error||!r.data)return;
+ let r;try{r=await sb.from('pendientes').select('*').order('fecha',{ascending:true})}catch(e){estadoPend='⚠ Sin conexión para leer los avisos.';return}
+ if(!r||r.error||!r.data){estadoPend='⚠ No se pudo leer la tabla de avisos: '+(r&&r.error?r.error.message:'sin respuesta')+'. Si dice que no existe, falta ejecutar pendientes.sql en Supabase.';render();return}
  const gone=[];let cambios=false;
  r.data.filter(x=>x.tipo==='saldo').forEach(x=>{
   const t=matchDest({last4:x.last4,destBanco:x.dest_banco});
@@ -725,7 +728,7 @@ async function pullPend(){
  S.pend=pend.map(x=>({id:x.id,tipo:x.tipo,last4:x.last4,origenL4:x.origen_l4,destBanco:x.dest_banco,monto:Number(x.monto),desc:x.descripcion||'',fecha:x.fecha}));
  remoteIds=new Set(r.data.filter(x=>x.tipo!=='saldo').map(x=>x.id));
  if(gone.length){try{await sb.from('pendientes').delete().in('id',gone)}catch(e){}}
- if(cambios)cloudSave();
+ if(cambios)cloudSave();estadoPend='Avisos revisados a las '+new Date().toLocaleTimeString('es-US',{hour:'2-digit',minute:'2-digit'})+' · '+S.pend.length+' pendientes. Si esperas uno y no llega, revisa el script de Gmail.';
  render();
 }
 function limpiarPend(){
