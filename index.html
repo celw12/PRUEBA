@@ -480,6 +480,24 @@ const acts={
   if(p.tipo==='transferencia'){const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);if(!o||o.k!=='a')return note('Pon los últimos 4 dígitos de la cuenta de origen (····'+(p.origenL4||'?')+') con el botón ✎.');if(!d)return note('Primero crea la cuenta de destino con el banco correcto.');PENDT={id:p.id,to:'a|'+d.id+'|',amt:p.monto,fecha:p.fecha,desc:p.desc||'Transferencia'};return acts.tr(o.id,'','a')}
   const t=matchDest(p);PENDX={id:p.id,cat:p.tipo==='cargo'?suggestCat(p.desc):'INGRESO',desc:p.desc||'',amt:p.monto,src:t?t.k+'|'+t.id:null,fecha:p.fecha};acts.tx()},
  prej(id){S.pend=(S.pend||[]).filter(x=>x.id!==id)},
+ pok(id){
+  const p=(S.pend||[]).find(x=>x.id===id);if(!p)return;
+  const fecha=p.fecha||today();
+  if(p.tipo==='transferencia'){
+   const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);
+   if(!o||o.k!=='a')return note('Pon los últimos 4 dígitos de la cuenta de origen (····'+(p.origenL4||'?')+') con el botón ✎, o toca Revisar.');
+   if(!d)return note('Primero crea la cuenta de destino con el banco correcto.');
+   const from={k:'a',id:o.id,p:''};
+   if(p.monto>locBal(from)+0.005)return note('No alcanza el dinero sin asignar de '+o.name+' ('+fmt(locBal(from))+'). Toca Revisar para elegir otro origen, por ejemplo un bolsillo.');
+   S.tx.push({id:uid(),kind:'transfer',date:fecha,cat:'TRANSFERENCIA',desc:p.desc||'Transferencia',amt:p.monto,loc:from,to:{k:'a',id:d.id,p:''},card:'',pend:p.id});
+   return;
+  }
+  const t=matchDest(p);
+  if(!t)return note('No encuentro la tarjeta o cuenta de esos dígitos (····'+(p.last4||'?')+'). Ponlos con el botón ✎, o toca Revisar para elegir.');
+  const dep=p.tipo==='deposito',cat=dep?'INGRESO':suggestCat(p.desc),loc={k:t.k,id:t.id,p:''};
+  if(isExp(cat)){const o=overdraw(loc,p.monto);if(o)return note(o+' Toca Revisar para elegir otra cuenta.')}
+  S.tx.push({id:uid(),kind:'mov',date:fecha,cat:cat,desc:p.desc||(dep?'Depósito':cat),amt:p.monto,loc:loc,card:'',fx:'',pend:p.id});
+ },
  exp(){const m=$('#modal');$('#mbox').innerHTML='<h3>Exportar datos</h3><div class="mut">Toca el cuadro, selecciona todo y copia el texto. Pégalo en «Importar datos» de la otra app.</div><textarea id="xt" readonly style="width:100%;height:180px;margin-top:8px"></textarea><div class="acts"><button class="p" id="mc">Cerrar</button></div>';$('#xt').value=JSON.stringify(S);m.style.display='flex';$('#mc').onclick=()=>m.style.display='none';$('#xt').onfocus=e=>e.target.select()},
  imp(){ask('Importar datos',[{k:'txt',l:'Pega aquí los datos exportados (reemplazan los actuales)',t:'text'}],v=>{let o;try{o=JSON.parse(v.txt)}catch(e){return'El texto no es válido. Cópialo completo desde Exportar.'}if(!o||!Array.isArray(o.accounts)||!Array.isArray(o.tx))return'Esto no parece una copia de la app.';o.budgets=o.budgets||{};o.savings=o.savings||{};o.debts=o.debts||[];o.envelopes=o.envelopes||[];o.fixed=o.fixed||[];o.cards=o.cards||[];S=o},'Importar')},
  trf(){
@@ -616,7 +634,7 @@ let estadoPend='Esperando la primera revisión de avisos…';
 function matchDest(p){const t=matchLast4(p.last4);if(t)return t;if(!p.destBanco)return null;const a=S.accounts.find(x=>x.bank===p.destBanco);return a?{k:'a',id:a.id,name:a.name}:null}
 function pendTransRow(p){
  const o=matchLast4(p.origenL4),d=S.accounts.find(a=>a.bank===p.destBanco);
- return'<div class="row"><span><b>'+esc(p.desc||'Transferencia')+'</b><br><span class="mut">'+p.fecha+' · Transferencia · '+(o&&o.k==='a'?esc(o.name):'⚠ ····'+esc(p.origenL4||'?')+' sin asociar')+' → '+(d?esc(d.name):'⚠ '+esc((BANKS[p.destBanco]||{n:p.destBanco||'?'}).n)+' sin cuenta')+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>';
+ return'<div class="row"><span><b>'+esc(p.desc||'Transferencia')+'</b><br><span class="mut">'+p.fecha+' · Transferencia · '+(o&&o.k==='a'?esc(o.name):'⚠ ····'+esc(p.origenL4||'?')+' sin asociar')+' → '+(d?esc(d.name):'⚠ '+esc((BANKS[p.destBanco]||{n:p.destBanco||'?'}).n)+' sin cuenta')+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="pok" data-id="'+p.id+'">Aprobar</button> <button class="s" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>';
 }
 function pendLabel(){const n=(S.pend||[]).length;try{document.title=(n?'('+n+') ':'')+'Mi Dinero'}catch(e){}return'Pendientes'+(n?'<span class="bdg">'+n+'</span>':'')}
 function matchLast4(l4){if(!l4)return null;const a=S.accounts.find(x=>x.last4===l4);if(a)return{k:'a',id:a.id,name:a.name};const c=S.cards.find(x=>x.last4===l4);return c?{k:'c',id:c.id,name:c.name}:null}
@@ -637,7 +655,7 @@ function vPend(){
  const P=S.pend||[];
  let h='<div class="mut" style="margin-top:8px">'+esc(estadoPend)+'</div><h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
  h+=P.length?P.map(p=>{if(p.tipo==='transferencia')return pendTransRow(p);const t=matchDest(p),dep=p.tipo==='deposito';
-  return'<div class="row"><span><b>'+esc(p.desc||(dep?'Depósito':'(sin descripción)'))+'</b><br><span class="mut">'+p.fecha+' · '+(dep?'Depósito':'Cargo')+' · '+(t?esc(t.name):'⚠ ····'+esc(p.last4)+' sin asociar')+(dep?'':' · '+suggestCat(p.desc))+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>'}).join(''):'<span class="mut">No hay avisos pendientes.</span>';
+  return'<div class="row"><span><b>'+esc(p.desc||(dep?'Depósito':'(sin descripción)'))+'</b><br><span class="mut">'+p.fecha+' · '+(dep?'Depósito':'Cargo')+' · '+(t?esc(t.name):'⚠ ····'+esc(p.last4)+' sin asociar')+(dep?'':' · '+suggestCat(p.desc))+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="pok" data-id="'+p.id+'">Aprobar</button> <button class="s" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>'}).join(''):'<span class="mut">No hay avisos pendientes.</span>';
  h+='</div><div class="mut">Nada entra a la app hasta que lo apruebes. Los avisos del correo llegarán aquí; por ahora puedes simular uno para probar. Los dígitos de cada tarjeta o cuenta se ponen con ✎.</div>';
  const rows=[...S.accounts.map(a=>['a'+a.id,a.name,accBal(a)]),...S.cards.map(c=>['c'+c.id,c.name,cardDebt(c)])];
  h+='<h2>Saldos: banco contra app</h2><div class="card">'+(rows.map(([k,n,v])=>'<div class="row"><span>'+esc(n)+'</span><span>'+((S.saldos||{})[k]?cmpHtml(k,v):'<span class="mut">sin saldo del banco</span>')+' · App '+fmt(v)+'</span></div>').join('')||'<span class="mut">Agrega cuentas y tarjetas.</span>')+'</div>';
@@ -660,7 +678,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.21-d</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.22-e</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
