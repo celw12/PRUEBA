@@ -281,8 +281,8 @@ function vMain(){
  return h+'</div>';
 }
 function vMov(){
- const mtx=S.tx.filter(t=>t.date.slice(0,7)===month).sort((a,b)=>b.date.localeCompare(a.date));
- let h=`<h2>Movimientos · ${month}</h2><div class="card">`;
+ const mtx=S.tx.filter(t=>(movTodos||t.date.slice(0,7)===month)&&movPasa(t)).sort((a,b)=>b.date.localeCompare(a.date));
+ let h=movControles(mtx)+`<h2>Movimientos · ${movTodos?'todos los meses':month}</h2><div class="card">`;
  h+=mtx.length?mtx.map(t=>{
   if(t.kind==='transfer')return`<div class="row"><span><b>${esc(t.desc||'Transferencia')}</b><br><span class="mut">${t.date} · ${esc(locName(t.loc))} → ${esc(locName(t.to))}</span></span><span>${fmt(t.amt)} <button class="s" data-a="txdel" data-id="${t.id}">✕</button></span></div>`;
   const e=isExp(t.cat);
@@ -653,7 +653,7 @@ function cmpHtml(key,val,plain){
 }
 function vPend(){
  const P=S.pend||[];
- let h='<div class="mut" style="margin-top:8px">'+esc(estadoPend)+'</div><h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
+ let h=(typeof buzonHtml==='function'?buzonHtml():'')+'<div class="mut" style="margin-top:8px">'+esc(estadoPend)+'</div><h2>Avisos pendientes <button class="s p" data-a="psim">+ Simular aviso</button></h2><div class="card">';
  h+=P.length?P.map(p=>{if(p.tipo==='transferencia')return pendTransRow(p);const t=matchDest(p),dep=p.tipo==='deposito';
   return'<div class="row"><span><b>'+esc(p.desc||(dep?'Depósito':'(sin descripción)'))+'</b><br><span class="mut">'+p.fecha+' · '+(dep?'Depósito':'Cargo')+' · '+(t?esc(t.name):'⚠ ····'+esc(p.last4)+' sin asociar')+(dep?'':' · '+suggestCat(p.desc))+'</span></span><span>'+fmt(p.monto)+' <button class="s p" data-a="pok" data-id="'+p.id+'">Aprobar</button> <button class="s" data-a="papp" data-id="'+p.id+'">Revisar</button> <button class="s" data-a="prej" data-id="'+p.id+'">Rechazar</button></span></div>'}).join(''):'<span class="mut">No hay avisos pendientes.</span>';
  h+='</div><div class="mut">Nada entra a la app hasta que lo apruebes. Los avisos del correo llegarán aquí; por ahora puedes simular uno para probar. Los dígitos de cada tarjeta o cuenta se ponen con ✎.</div>';
@@ -661,6 +661,28 @@ function vPend(){
  h+='<h2>Saldos: banco contra app</h2><div class="card">'+(rows.map(([k,n,v])=>'<div class="row"><span>'+esc(n)+'</span><span>'+((S.saldos||{})[k]?cmpHtml(k,v):'<span class="mut">sin saldo del banco</span>')+' · App '+fmt(v)+'</span></div>').join('')||'<span class="mut">Agrega cuentas y tarjetas.</span>')+'</div>';
  return h;
 }
+let movFiltro='',movTodos=false;
+function movPasa(t){return !movFiltro||eff(t).some(x=>x[0]===movFiltro)}
+function movControles(mtx){
+ const o=[['','Todos los movimientos']];
+ S.cards.forEach(c=>o.push(['c'+c.id,'💳 '+c.name]));
+ S.accounts.forEach(a=>{o.push(['a'+a.id,'🏦 '+a.name+' (total de la cuenta)']);a.pockets.forEach(p=>o.push(['p'+p.id,'🪙 '+a.name+' › '+p.name]))});
+ S.envelopes.forEach(e=>o.push(['s'+e.id,'✉ '+e.name]));
+ if(movFiltro&&!o.some(x=>x[0]===movFiltro))movFiltro='';
+ let h='<div class="card"><label style="margin-top:0">Ver movimientos de<select data-f="mov">'+o.map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===movFiltro?' selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select></label>'
+  +'<label>Periodo<select data-f="movm"><option value="0"'+(movTodos?'':' selected')+'>Solo '+month+'</option><option value="1"'+(movTodos?' selected':'')+'>Todos los meses</option></select></label>';
+ if(movFiltro){
+  const neto=sum(mtx,t=>sum(eff(t).filter(x=>x[0]===movFiltro),x=>x[1])),esC=movFiltro[0]==='c';
+  h+='<div class="row"><span>'+(esC?'Cambio en la deuda':'Cambio neto')+' ('+mtx.length+' movimientos)</span><b class="'+((esC?neto>0:neto<0)?'neg':'pos')+'">'+(neto>=0?'+':'−')+fmt(Math.abs(neto))+'</b></div>';
+ }
+ return h+'</div>';
+}
+document.addEventListener('change',e=>{
+ const f=e.target.closest&&e.target.closest('[data-f]');if(!f)return;
+ if(f.dataset.f==='mov')movFiltro=f.value;
+ if(f.dataset.f==='movm')movTodos=f.value==='1';
+ render();
+});
 // ---- nube (Supabase) + inicio de sesión ----
 const SB_URL='https://vjpurymxtinhbirfwbcs.supabase.co',SB_KEY='sb_publishable_Jsya2Brw2eEWENrkiGcpkQ_UTNVGC-2';
 let sb=null,cuid=null,ctm=null;
@@ -678,7 +700,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.22-e</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.24-g</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
