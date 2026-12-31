@@ -5,7 +5,7 @@
 <title>Mi Dinero</title>
 <meta name="claude:search" content="Aplicación para controlar el dinero personal: cuentas bancarias con logo y bolsillos, sobres de efectivo, tarjetas de crédito de colores, transferencias, deudas con personas o bolsillos, gastos fijos, resumen mensual y estadísticas. Similar a una app de presupuesto o finanzas personales.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>(function(){var v=document.querySelector('meta[name=viewport]');function aj(){v.setAttribute('content','width=device-width, initial-scale=1, viewport-fit=cover');setTimeout(function(){if(window.innerWidth<=500)v.setAttribute('content','width=460, viewport-fit=cover')},50)}aj();addEventListener('orientationchange',function(){setTimeout(aj,300)})})();</script>
+<script>(function(){var v=document.querySelector('meta[name=viewport]');function aj(){v.setAttribute('content','width=device-width, initial-scale=1, viewport-fit=cover');setTimeout(function(){if(window.innerWidth<=500)v.setAttribute('content','width=460, viewport-fit=cover')},50)}aj();addEventListener('orientationchange',function(){setTimeout(aj,300)});function rz(){if(window.innerWidth>500)return;v.setAttribute('content','width=460, viewport-fit=cover, maximum-scale=1');setTimeout(function(){v.setAttribute('content','width=460, viewport-fit=cover')},300)}document.addEventListener('focusout',function(e){if(e.target&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))setTimeout(rz,150)})})();</script>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#6b7380;--bd:#e3e6ea;--ac:#0f766e;--acx:#fff;--neg:#b42318;--pos:#067647;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--card:#1d2226;--tx:#eceff2;--mut:#98a2ae;--bd:#2c333a;--ac:#2dd4bf;--acx:#06201d;--neg:#f97066;--pos:#47cd89}}
@@ -32,7 +32,7 @@ button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--c
 button.p{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
 button.s{font-size:12px;padding:2px 7px;color:var(--mut)}
 button.s.p{color:var(--acx)}
-input,select{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
 input[type=color]{height:40px;padding:2px}
 label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
 .bar{height:6px;border-radius:3px;background:var(--bd);overflow:hidden;margin-top:3px}
@@ -700,7 +700,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.24-g</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.25-h</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
