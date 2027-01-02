@@ -195,25 +195,34 @@ function locBal(l){
  return l.p?pkBal(a.pockets.find(p=>p.id===l.p)):accBal(a)-pkSum(a);
 }
 function locName(l){if(l.k==='x')return'Sin cuenta';
- if(l.k==='s'){const e=S.envelopes.find(e=>e.id===l.id);return e?'✉ '+e.name:'—'}
- if(l.k==='c'){const c=S.cards.find(c=>c.id===l.id);return c?'💳 '+c.name:'—'}
- const a=A(l.id);if(!a)return'—';
+ if(l.k==='s'){const e=S.envelopes.find(e=>e.id===l.id);return e?'✉ '+e.name:'✉ '+nomArch('s',l.id)}
+ if(l.k==='c'){const c=S.cards.find(c=>c.id===l.id);return c?'💳 '+c.name:'💳 '+nomArch('c',l.id)}
+ const a=A(l.id);if(!a)return nomArch('a',l.id)+(l.p?' › '+nomArch('p',l.p):'');
  const p=l.p&&a.pockets.find(p=>p.id===l.p);
- return a.name+(p?' › '+p.name:'');
+ return a.name+(p?' › '+p.name:(l.p?' › '+nomArch('p',l.p):''));
+}
+// Cupo y ahorro se heredan: cada mes usa el último valor asignado desde ese mes hacia atrás
+// (o el primero asignado, si el mes es anterior). Solo cambia cuando tú lo ajustas.
+function valorMes(obj,mes,def){
+ const ks=Object.keys(obj||{}).filter(k=>obj[k]!=null).sort();
+ if(!ks.length)return{v:def,de:null};
+ let k=null;for(const x of ks){if(x<=mes)k=x}
+ if(!k)k=ks[0];
+ return{v:obj[k],de:k===mes?null:k};
 }
 function monthStats(){
  const mt=S.tx.filter(t=>t.kind==='mov'&&t.date.slice(0,7)===month);
  const fixedTot=sum(S.fixed,f=>f.amt);
  const adj=S.budgets[month]!=null;
- const base=adj?S.budgets[month]:S.income;
+ const bB=valorMes(S.budgets,month,S.income),base=bB.v;
  const extra=sum(mt.filter(t=>!isExp(t.cat)),t=>t.amt);
  // los FIJOS ya están restados como gastos fijos; los pagos de tarjeta no son gasto nuevo
  const vars=sum(mt.filter(t=>isExp(t.cat)&&!(t.cat==='FIJOS'&&S.fixed.some(f=>f.id===t.fx))&&!t.card&&t.loc.k!=='c'),t=>t.amt);
  const fixCard=sum(mt.filter(t=>t.cat==='FIJOS'&&t.loc.k==='c'&&S.fixed.some(f=>f.id===t.fx)),t=>t.amt),fixEff=Math.max(0,fixedTot-fixCard);
- const debtC=sum(S.cards,c=>Math.max(0,cardDebt(c))),savEst=S.savings[month]||0;
+ const debtC=sum(S.cards,c=>Math.max(0,cardDebt(c))),savE=valorMes(S.savings,month,0),savEst=savE.v;
  const total=base-fixEff-debtC-vars-savEst,saveMonth=savEst+total;
  const norm=s=>s.toUpperCase().replace(/[^A-Z]/g,''),pasar=sum(S.fixed.filter(f=>['SMOTO','SCICA'].some(k=>norm(f.name).includes(k))),f=>f.amt)+saveMonth;
- return{adj,base,fixedTot,fixEff,debtC,vars,savEst,saveMonth,pasar,avail:total};
+ return{adj,desde:bB.de,sdesde:savE.de,base,fixedTot,fixEff,debtC,vars,savEst,saveMonth,pasar,avail:total};
 }
 function sums(m){
  const r={inc:0,exp:0,by:{}};
@@ -236,11 +245,11 @@ function vMain(){
  let h=`<div class="grid">
  <div class="card"><div class="hd"><span class="mut">Mes · ${month}</span><span><button class="s p" data-a="adj">Ajustar</button></span></div>
   <div class="big ${cls(m.avail)}">${fmt(m.avail)}</div><div class="mut">total del mes</div>
-  <div class="row"><span>Cupo del mes${m.adj?' (ajustado)':''}</span><span>${fmt(m.base)}</span></div>
+  <div class="row"><span>Cupo del mes${m.adj?' (ajustado)':(m.desde?' <span class="mut">(desde '+m.desde+')</span>':'')}</span><span>${fmt(m.base)}</span></div>
   <div class="row"><span>Gastos fijos <span class="mut">(sin los cargados a tarjeta)</span></span><span class="neg">−${fmt(m.fixEff)}</span></div>
   <div class="row"><span>Deuda de tarjetas</span><span class="neg">-${fmt(m.debtC)}</span></div>
   <div class="row"><span>Otros gastos</span><span class="neg">−${fmt(m.vars)}</span></div>
-  <div class="row"><span>Ahorro estimado</span><span class="neg">-${fmt(m.savEst)}</span></div>
+  <div class="row"><span>Ahorro estimado${m.sdesde?' <span class="mut">(desde '+m.sdesde+')</span>':''}</span><span class="neg">-${fmt(m.savEst)}</span></div>
   <div class="row" style="font-weight:600"><span>Ahorro mes</span><span>${fmt(m.saveMonth)}</span></div>
   <div class="row" style="font-weight:600"><span>Pasar <span class="mut">(informativo)</span></span><span>${fmt(m.pasar)}</span></div></div>
  <div class="card"><div class="mut">Resumen</div>
@@ -248,7 +257,7 @@ function vMain(){
   <div class="row"><span>Ahorro</span><b>${fmt(sum(S.accounts.flatMap(a=>a.pockets.filter(p=>p.name.trim().toLowerCase().startsWith('ahorro'))),pkBal))}</b></div>
   <div class="row"><span>En sobres (efectivo)</span><b>${fmt(totE)}</b></div>
   <div class="row"><span>Deuda en tarjetas</span><b class="${totC>0?'neg':''}">${fmt(totC)}</b></div>
-  <div class="row"><span>Deudas</span><b class="${totO>0?'neg':''}">${fmt(totO)}</b></div></div></div>`;
+  <div class="row"><span>Deudas</span><b class="${totO>0?'neg':''}">${fmt(totO)}</b></div>${personasHtml()}</div></div>`;
 
  h+=`<h2>Tarjetas de crédito <button class="s" data-a="card">+ tarjeta</button></h2><div class="grid gt">`;
  if(!S.cards.length)h+='<div class="card c mut">Agrega tus tarjetas.</div>';
@@ -382,8 +391,8 @@ const acts={
  tab(id){if(id!=='admin'){unlocked=false;view=id}else if(unlocked)view='admin';else gate(()=>{unlocked=true;view='admin'})},
  chpin(){ask('Cambiar clave',[{k:'o',l:'Clave actual',t:'password'},{k:'p1',l:'Nueva clave',t:'password'},{k:'p2',l:'Repite la nueva clave',t:'password'}],async v=>{if(await sha(v.o)!==S.pin)return'La clave actual no es correcta.';if(v.p1.length<4)return'Mínimo 4 caracteres.';if(v.p1!==v.p2)return'Las claves no coinciden.';S.pin=await sha(v.p1)})},
  income(){ask('Ingreso fijo mensual (cupo por defecto)',[{k:'amt',l:'Cantidad',t:'number',v:S.income||''}],v=>{if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';S.income=v.amt})},
- adj(){ask('¿Quieres ajustar el cupo del mes '+month+'?',[],()=>{acts.adj2();return'keep'},'Continuar')},
- adj2(){const m=monthStats();ask('Ajustar el mes '+month,[{k:'amt',l:'Cupo del mes',t:'number',v:m.base||''},{k:'sav',l:'Ahorro estimado',t:'number',v:m.savEst||''}],v=>{if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';if(isNaN(v.sav)||v.sav<0)return'Cantidad inválida.';const amt=v.amt,sav=v.sav;ask('¿Confirmas cambiar el cupo de '+month+' a '+fmt(amt)+' y el ahorro estimado a '+fmt(sav)+'?',[],()=>{S.budgets[month]=amt;S.savings[month]=sav},'Confirmar');return'keep'})},
+ adj(){ask('¿Quieres ajustar el cupo y el ahorro estimado? El cambio aplica desde '+month+' en adelante.',[],()=>{acts.adj2();return'keep'},'Continuar')},
+ adj2(){const m=monthStats();ask('Ajustar el mes '+month,[{k:'amt',l:'Cupo del mes',t:'number',v:m.base||''},{k:'sav',l:'Ahorro estimado',t:'number',v:m.savEst||''}],v=>{if(isNaN(v.amt)||v.amt<0)return'Cantidad inválida.';if(isNaN(v.sav)||v.sav<0)return'Cantidad inválida.';const amt=v.amt,sav=v.sav;ask('¿Confirmas cambiar el cupo de '+month+' a '+fmt(amt)+' y el ahorro estimado a '+fmt(sav)+'? Aplica desde este mes en adelante.',[],()=>{S.budgets[month]=amt;S.savings[month]=sav},'Confirmar');return'keep'})},
  resetbudget(){delete S.budgets[month]},
  fixed(){ask('Nuevo gasto fijo',[{k:'name',l:'Descripción (ej. Renta)',t:'text'},{k:'amt',l:'Cantidad mensual',t:'number'}],v=>{if(!v.name)return'Falta la descripción.';const e=bad(v,'amt');if(e)return e;S.fixed.push({id:uid(),name:v.name,amt:v.amt})})},
  acc(){ask('Nueva cuenta de banco',[{k:'bank',l:'Banco',t:'select',o:bankOpts,v:'otro'},{k:'name',l:'Nombre (opcional)',t:'text'},{k:'l4',l:'Últimos 4 dígitos (para asociar los correos; vacío si el banco no los muestra)',t:'text'},{k:'amt',l:'Saldo actual',t:'number'}],v=>{if(v.l4&&!/^\d{4}$/.test(v.l4))return'Los 4 dígitos deben ser solo números (o déjalo vacío si el banco no los muestra).';if(isNaN(v.amt))return'Saldo inválido.';{const al=v.name||BANKS[v.bank].n;S.accounts.push({id:uid(),alias:al,last4:v.l4,name:mkName(al,v.l4),bank:v.bank,open:v.amt,pockets:[]})}})},
@@ -460,7 +469,7 @@ const acts={
    if(v.amt>d.amt+0.005)return'El abono supera la deuda.';
    const src=mkLoc(v),t={id:uid(),date:v.date||today(),amt:v.amt,loc:src,card:'',debt:id};
    if(d.kind==='b'){const s=d.who.split('|'),dst={k:'a',id:s[0],p:s[1]};
-    if(!A(s[0]))return'El bolsillo de esta deuda ya no existe.';
+    if(!A(s[0])||!A(s[0]).pockets.some(x=>x.id===s[1]))return'El bolsillo de esta deuda ya no existe.';
     if(src.k===dst.k&&src.id===dst.id&&src.p===dst.p)return'El origen no puede ser el mismo bolsillo.';
     if(v.amt>locBal(src)+0.005)return'Saldo insuficiente en el origen.';
     Object.assign(t,{kind:'transfer',cat:'TRANSFERENCIA',desc:'Abono deuda a bolsillo',to:dst})}
@@ -537,7 +546,7 @@ const acts={
    const bolsP=sum(plan.filter(x=>x[0].kind==='b'),x=>x[1]),outP=sum(plan.filter(x=>x[0].kind==='p'),x=>x[1]);
    if(bolsP>locBal(src)+0.005)return'Saldo insuficiente en el origen.';
    const o=overdraw(src,outP);if(o)return o;
-   for(const [d] of plan){if(d.kind==='b'){const s=d.who.split('|');if(!A(s[0])||(src.k==='a'&&src.id===s[0]&&src.p===s[1]))return'Uno de los bolsillos con deuda es el mismo origen o ya no existe.'}}
+   for(const [d] of plan){if(d.kind==='b'){const s=d.who.split('|');if(!A(s[0])||!A(s[0]).pockets.some(x=>x.id===s[1])||(src.k==='a'&&src.id===s[0]&&src.p===s[1]))return'Uno de los bolsillos con deuda es el mismo origen o ya no existe.'}}
    const date=v.date||today();
    plan.forEach(([d,a])=>{
     if(d.kind==='b'){const s=d.who.split('|');S.tx.push({id:uid(),kind:'transfer',date,cat:'TRANSFERENCIA',desc:'Abono deuda a bolsillo',amt:a,loc:src,to:{k:'a',id:s[0],p:s[1]},card:'',debt:d.id})}
@@ -547,6 +556,10 @@ const acts={
  },
  delfixed(id){S.fixed=S.fixed.filter(f=>f.id!==id)},
  del(id,p,k){
+  const I=impactoDe(id,p,k);if(!I)return;
+  confirmar('¿Borrar '+esc(I.nombre)+'?',I.lineas,'Sí, borrar',()=>borrarEntidad(id,p,k));
+ },
+ delViejo(id,p,k){
   const hit=l=>l&&((k==='p'&&l.p===p)||(k!=='p'&&l.k===k&&l.id===id));
   if(k==='p'){S.tx.forEach(t=>{if(t.loc.p===p)t.loc.p='';if(t.to&&t.to.p===p)t.to.p=''});S.debts=S.debts.filter(d=>!(d.kind==='b'&&d.who===id+'|'+p));const a=A(id);a.pockets=a.pockets.filter(x=>x.id!==p);return}
   S.tx=S.tx.filter(t=>!hit(t.loc)&&!hit(t.to)&&!(k==='c'&&t.card===id));
@@ -567,7 +580,7 @@ function vAdmin(){
  const row=(l,x)=>`<div class="row"><span>${l}</span><span>${x}</span></div>`;
  const sec=(t,r)=>`<h2>${t}</h2><div class="card">${r.length?r.join(''):'<span class="mut">Nada creado.</span>'}</div>`;
  const accs=[];S.accounts.forEach(a=>{accs.push(row(`${logo(a)} <b>${esc(a.name)}</b>`,b('del','a',a.id)));a.pockets.forEach(p=>accs.push(row(`<span class="mut">&nbsp;&nbsp;🪙 ${esc(p.name)}</span>`,b('del','p',a.id,p.id))))});
- return`<h2>Borrar lo creado <button class="s" data-a="chpin">cambiar clave</button></h2><div class="mut">Toca ✕ y confirma con «¿Borrar?». Al borrar una cuenta, sobre o tarjeta se borran también sus movimientos.</div>`
+ return`<h2>Borrar lo creado <button class="s" data-a="chpin">cambiar clave</button></h2><div class="mut">Toca ✕ y confirma con «¿Borrar?». Al borrar una cuenta, tarjeta, sobre o bolsillo, sus movimientos se conservan en el historial; antes te mostramos qué va a cambiar.</div>`
  +sec('Cuentas y bolsillos',accs)
  +sec('Tarjetas',S.cards.map(c=>row('💳 '+esc(c.name),b('del','c',c.id))))
  +sec('Sobres',S.envelopes.map(e=>row('✉ '+esc(e.name),b('del','s',e.id))))
@@ -661,13 +674,14 @@ function vPend(){
  h+='<h2>Saldos: banco contra app</h2><div class="card">'+(rows.map(([k,n,v])=>'<div class="row"><span>'+esc(n)+'</span><span>'+((S.saldos||{})[k]?cmpHtml(k,v):'<span class="mut">sin saldo del banco</span>')+' · App '+fmt(v)+'</span></div>').join('')||'<span class="mut">Agrega cuentas y tarjetas.</span>')+'</div>';
  return h;
 }
-let movFiltro='',movTodos=false;
+let movFiltro='',movTodos=true;
 function movPasa(t){return !movFiltro||eff(t).some(x=>x[0]===movFiltro)}
 function movControles(mtx){
  const o=[['','Todos los movimientos']];
  S.cards.forEach(c=>o.push(['c'+c.id,'💳 '+c.name]));
  S.accounts.forEach(a=>{o.push(['a'+a.id,'🏦 '+a.name+' (total de la cuenta)']);a.pockets.forEach(p=>o.push(['p'+p.id,'🪙 '+a.name+' › '+p.name]))});
  S.envelopes.forEach(e=>o.push(['s'+e.id,'✉ '+e.name]));
+ Object.keys(S.archivo||{}).forEach(key=>{if(!o.some(x=>x[0]===key)&&S.tx.some(t=>eff(t).some(x=>x[0]===key)))o.push([key,(key[0]==='a'?'🏦 ':key[0]==='p'?'🪙 ':key[0]==='c'?'💳 ':'✉ ')+S.archivo[key].name+' (eliminad'+(key[0]==='a'||key[0]==='c'?'a':'o')+')'])});
  if(movFiltro&&!o.some(x=>x[0]===movFiltro))movFiltro='';
  let h='<div class="card"><label style="margin-top:0">Ver movimientos de<select data-f="mov">'+o.map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===movFiltro?' selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select></label>'
   +'<label>Periodo<select data-f="movm"><option value="0"'+(movTodos?'':' selected')+'>Solo '+month+'</option><option value="1"'+(movTodos?' selected':'')+'>Todos los meses</option></select></label>';
@@ -683,6 +697,65 @@ document.addEventListener('change',e=>{
  if(f.dataset.f==='movm')movTodos=f.value==='1';
  render();
 });
+// ---- historial: borrar una cuenta, tarjeta, sobre o bolsillo NO borra sus movimientos ----
+function nomArch(k,id){const x=(S.archivo||{})[k+id];if(!x)return'—';return x.name+(k==='a'||k==='c'?' (eliminada)':' (eliminado)')}
+function confirmar(titulo,lineas,okLabel,fn){
+ const m=$('#modal');
+ $('#mbox').innerHTML='<h3>'+titulo+'</h3><div style="margin-top:10px;font-size:14px">'+lineas.map(l=>'<div style="margin:7px 0">'+l+'</div>').join('')+'</div><div class="acts"><button id="mc">Cancelar</button><button class="p" id="mo">'+okLabel+'</button></div>';
+ m.style.display='flex';
+ $('#mc').onclick=()=>m.style.display='none';
+ $('#mo').onclick=()=>{m.style.display='none';fn();save();render()};
+}
+function impactoDe(id,p,k){
+ recompute();
+ const en=(l,kk,ii)=>!!l&&l.k===kk&&l.id===ii;
+ const L=[];let nombre,refs,deudas=0,quien;
+ if(k==='a'){
+  const a=A(id);if(!a)return null;nombre='la cuenta '+a.name;quien='la cuenta';
+  refs=S.tx.filter(t=>en(t.loc,'a',id)||en(t.to,'a',id));
+  L.push('Saldo actual: <b>'+fmt(accBal(a))+'</b>'+(a.pockets.length?', con '+a.pockets.length+' bolsillo(s) que suman '+fmt(pkSum(a)):'')+'. Ese dinero dejará de contarse en el Resumen.');
+  deudas=S.debts.filter(d=>d.kind==='b'&&d.who.split('|')[0]===id).length;
+ }else if(k==='p'){
+  const a=A(id),pk=a&&a.pockets.find(x=>x.id===p);if(!pk)return null;nombre='el bolsillo '+pk.name+' de '+a.name;quien='el bolsillo';
+  refs=S.tx.filter(t=>(t.loc&&t.loc.p===p)||(t.to&&t.to.p===p));
+  L.push('Saldo del bolsillo: <b>'+fmt(pkBal(pk))+'</b>. Ese dinero pasa a «sin asignar» de la cuenta '+esc(a.name)+'; el total de la cuenta no cambia.');
+  deudas=S.debts.filter(d=>d.kind==='b'&&d.who===id+'|'+p).length;
+ }else if(k==='c'){
+  const c=S.cards.find(x=>x.id===id);if(!c)return null;nombre='la tarjeta '+c.name;quien='la tarjeta';
+  refs=S.tx.filter(t=>en(t.loc,'c',id)||t.card===id);
+  L.push('Deuda actual: <b>'+fmt(cardDebt(c))+'</b>. Dejará de sumarse en el Resumen y en el total del mes.');
+ }else{
+  const e=S.envelopes.find(x=>x.id===id);if(!e)return null;nombre='el sobre '+e.name;quien='el sobre';
+  refs=S.tx.filter(t=>en(t.loc,'s',id)||en(t.to,'s',id));
+  L.push('Efectivo actual: <b>'+fmt(envBal(e))+'</b>. Dejará de contarse en el Resumen.');
+ }
+ const trans=refs.filter(t=>t.kind==='transfer').length;
+ L.push(refs.length?'Tiene <b>'+refs.length+' movimiento(s)</b>. <b>No se borran</b>: seguirán en Movimientos y quedará registrado que '+quien+' existió.':'No tiene movimientos.');
+ if(trans)L.push(trans+' son transferencias con otras cuentas, bolsillos o sobres: se conservan y siguen contando en los saldos de esos otros.');
+ if(deudas)L.push('Hay '+deudas+' deuda(s) con este bolsillo: se conservan, pero ya no se podrán abonar.');
+ return{nombre:nombre,lineas:L};
+}
+function borrarEntidad(id,p,k){
+ S.archivo=S.archivo||{};
+ if(k==='a'){const a=A(id);S.archivo['a'+id]={name:a.name};a.pockets.forEach(x=>S.archivo['p'+x.id]={name:x.name});S.accounts=S.accounts.filter(x=>x.id!==id)}
+ else if(k==='p'){const a=A(id),pk=a.pockets.find(x=>x.id===p);S.archivo['p'+p]={name:pk.name};a.pockets=a.pockets.filter(x=>x.id!==p)}
+ else if(k==='c'){const c=S.cards.find(x=>x.id===id);S.archivo['c'+id]={name:c.name};S.cards=S.cards.filter(x=>x.id!==id)}
+ else{const e=S.envelopes.find(x=>x.id===id);S.archivo['s'+id]={name:e.name};S.envelopes=S.envelopes.filter(x=>x.id!==id)}
+}
+// ---- resumen por persona: bolsillo + sobre con el mismo nombre, y lo que se les debe ----
+function personasHtml(){
+ const norm=s=>String(s).trim().toUpperCase(),P={};
+ const g=n=>P[n]||(P[n]={nombre:n,b:0,s:0,nb:0,ns:0,deuda:0});
+ S.accounts.forEach(a=>a.pockets.forEach(p=>{const x=g(norm(p.name));x.nombre=p.name;x.b+=pkBal(p);x.nb++}));
+ S.envelopes.forEach(e=>{const x=g(norm(e.name));if(!x.nb)x.nombre=e.name;x.s+=envBal(e);x.ns++});
+ S.debts.filter(d=>d.kind==='b').forEach(d=>{const s=d.who.split('|'),a=A(s[0]),pk=a&&a.pockets.find(y=>y.id===s[1]);if(pk)g(norm(pk.name)).deuda+=d.amt});
+ const L=Object.values(P).filter(x=>(x.nb&&x.ns)||x.deuda>0).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+ if(!L.length)return'';
+ return'<div class="mut" style="margin-top:10px">Por persona (bolsillo + sobre)</div>'+L.map(x=>{
+  const partes=[];if(x.nb)partes.push('bolsillo '+fmt(x.b));if(x.ns)partes.push('sobre '+fmt(x.s));
+  return'<div class="row"><span>'+esc(x.nombre)+' <span class="mut">('+partes.join(' + ')+')</span></span><span><b>Tiene '+fmt(x.b+x.s)+'</b>'+(x.deuda>0?' · <span class="neg">Se le debe '+fmt(x.deuda)+'</span>':'')+'</span></div>';
+ }).join('');
+}
 // ---- nube (Supabase) + inicio de sesión ----
 const SB_URL='https://vjpurymxtinhbirfwbcs.supabase.co',SB_KEY='sb_publishable_Jsya2Brw2eEWENrkiGcpkQ_UTNVGC-2';
 let sb=null,cuid=null,ctm=null;
@@ -700,7 +773,7 @@ function showGate(msg){
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="gr" type="checkbox" style="width:auto"><span>Recordarme en este dispositivo</span></label>'
   +'<div class="err" id="gm"></div>'
   +'<div class="acts" style="margin-top:14px"><button id="gc" style="flex:1">Crear cuenta</button><button class="p" id="gi" style="flex:1">Entrar</button></div>'
-  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.25-h</div></div>';
+  +'<div style="margin-top:16px;text-align:center"><button class="s" id="gt">Probar conexión</button></div><div class="mut" style="margin-top:10px;text-align:center;font-size:11px">Versión 2026.12.27-j</div></div>';
  $('#gr').checked=remembered();
  $('#gi').onclick=()=>gateAuth(false);$('#gc').onclick=()=>gateAuth(true);$('#gt').onclick=testConn;
  $('#gp').onkeydown=e=>{if(e.key==='Enter')gateAuth(false)};
@@ -788,7 +861,7 @@ let armed=null;
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-a]');if(!b)return;
  const a=b.dataset.a;
- if(a.startsWith('del')){
+ if(a.startsWith('del')&&a!=='del'){
   if(armed!==b){if(armed)armed.textContent='✕';armed=b;b.textContent='¿Borrar?';return}
   armed=null;
  }
